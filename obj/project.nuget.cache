@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "dgSpecHash": "DoYkPWMYeOk=",
+  "success": true,
+  "projectFilePath": "F:\\MSFS-Dev\\BB711SimConnectBridge\\BB711SimConnectBridge.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\awosm\\.nuget\\packages\\microsoft.netcore.app.ref\\8.0.34\\microsoft.netcore.app.ref.8.0.34.nupkg.sha512",
+    "C:\\Users\\awosm\\.nuget\\packages\\microsoft.windowsdesktop.app.ref\\8.0.34\\microsoft.windowsdesktop.app.ref.8.0.34.nupkg.sha512",
+    "C:\\Users\\awosm\\.nuget\\packages\\microsoft.aspnetcore.app.ref\\8.0.34\\microsoft.aspnetcore.app.ref.8.0.34.nupkg.sha512",
+    "C:\\Users\\awosm\\.nuget\\packages\\microsoft.netcore.app.host.win-x64\\8.0.34\\microsoft.netcore.app.host.win-x64.8.0.34.nupkg.sha512"
+  ],
+  "logs": []
+}

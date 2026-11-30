@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>BB711SimConnectBridge</RootNamespace>
+    <MSFSSdkPath Condition="'$(MSFSSdkPath)' == ''">$(MSFS_SDK)</MSFSSdkPath>
+    <MSFSSdkPath Condition="'$(MSFSSdkPath)' == ''">C:\MSFS 2024 SDK</MSFSSdkPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="Microsoft.FlightSimulator.SimConnect">
+      <HintPath>$(MSFSSdkPath)\SimConnect SDK\lib\managed\Microsoft.FlightSimulator.SimConnect.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+
+  <!-- Copies native SimConnect.dll next to the executable when building -->
+  <ItemGroup>
+    <None Include="$(MSFSSdkPath)\SimConnect SDK\lib\SimConnect.dll"
+          Condition="Exists('$(MSFSSdkPath)\SimConnect SDK\lib\SimConnect.dll')">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+</Project>
