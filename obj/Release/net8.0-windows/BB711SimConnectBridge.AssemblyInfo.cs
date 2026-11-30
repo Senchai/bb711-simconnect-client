@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("BB711SimConnectBridge")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Release")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+dd2acd99691a6457540850d9657c0f70e8d083be")]
 [assembly: System.Reflection.AssemblyProductAttribute("BB711SimConnectBridge")]
 [assembly: System.Reflection.AssemblyTitleAttribute("BB711SimConnectBridge")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

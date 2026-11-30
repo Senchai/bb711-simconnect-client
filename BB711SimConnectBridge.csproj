@@ -18,11 +18,13 @@
     </Reference>
   </ItemGroup>
 
-  <!-- Copies native SimConnect.dll next to the executable when building -->
+  <!-- Copies native SimConnect.dll next to the executable when building or publishing -->
   <ItemGroup>
     <None Include="$(MSFSSdkPath)\SimConnect SDK\lib\SimConnect.dll"
           Condition="Exists('$(MSFSSdkPath)\SimConnect SDK\lib\SimConnect.dll')">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
     </None>
   </ItemGroup>
 

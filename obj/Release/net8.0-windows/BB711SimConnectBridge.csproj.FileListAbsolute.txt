@@ -16,3 +16,4 @@ F:\MSFS-Dev\BB711SimConnectBridge\obj\Release\net8.0-windows\refint\BB711SimConn
 F:\MSFS-Dev\BB711SimConnectBridge\obj\Release\net8.0-windows\BB711SimConnectBridge.pdb
 F:\MSFS-Dev\BB711SimConnectBridge\obj\Release\net8.0-windows\BB711SimConnectBridge.genruntimeconfig.cache
 F:\MSFS-Dev\BB711SimConnectBridge\obj\Release\net8.0-windows\ref\BB711SimConnectBridge.dll
+F:\MSFS-Dev\BB711SimConnectBridge\obj\Release\net8.0-windows\BB711SimConnectBridge.sourcelink.json
