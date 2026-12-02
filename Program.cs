@@ -1,169 +1,421 @@
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using System.Windows.Forms;
 using BB711SimConnectBridge.Services;
 
-AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+namespace BB711SimConnectBridge;
+
+internal static class Program
 {
-    Console.Error.WriteLine("[BB711 Bridge] Fatal unhandled error:");
-    Console.Error.WriteLine(args.ExceptionObject);
-};
+    private const int DefaultPort = 7117;
+    private static readonly string LogPath = Path.Combine(
+        AppContext.BaseDirectory,
+        "BB711SimConnectBridge.log"
+    );
+    private static readonly object LogLock = new();
 
-try
-{
-    await RunBridgeAsync(args);
-}
-catch (Exception ex)
-{
-    Console.Error.WriteLine("[BB711 Bridge] Startup error:");
-    Console.Error.WriteLine(ex.ToString());
-    if (!Console.IsInputRedirected)
+    [STAThread]
+    private static void Main(string[] args)
     {
-        Console.WriteLine();
-        Console.WriteLine("Press any key to exit...");
-        Console.ReadKey(true);
-    }
-    Environment.ExitCode = 1;
-}
+        using var singleInstanceMutex = new Mutex(
+            true,
+            @"Local\BB711SimConnectBridge_SingleInstance",
+            out var isFirstInstance
+        );
 
-static async Task RunBridgeAsync(string[] args)
-{
-    const int DefaultPort = 7117;
+        if (!isFirstInstance)
+        {
+            // Already running (e.g. started manually + launched again via MSFS exe.xml)
+            return;
+        }
 
-    var port = DefaultPort;
-    for (var i = 0; i < args.Length - 1; i++)
-    {
-        if (args[i] == "--port" && int.TryParse(args[i + 1], out var parsedPort))
-            port = parsedPort;
-    }
+        ResetLog();
 
-    using var simClient = new SimConnectFacilityClient();
-    simClient.Start();
+        AppDomain.CurrentDomain.UnhandledException += (_, eventArgs) =>
+        {
+            LogLine($"[BB711 Bridge] Fatal unhandled error: {eventArgs.ExceptionObject}");
+        };
 
-    using var listener = new HttpListener();
-    var prefix = $"http://127.0.0.1:{port}/";
-    listener.Prefixes.Add(prefix);
-    listener.Start();
+        var port = DefaultPort;
+        var autoExitOnSimQuit = true;
+        for (var i = 0; i < args.Length; i++)
+        {
+            if (args[i] == "--port" && i + 1 < args.Length && int.TryParse(args[i + 1], out var parsedPort))
+                port = parsedPort;
+            else if (args[i] == "--no-auto-exit")
+                autoExitOnSimQuit = false;
+        }
 
-    // String to show user the port we listen to
-    Console.WriteLine($"[BB711 Bridge] Listening on {prefix}");
-    //Console.WriteLine($"[BB711 Bridge] Example: {prefix}api/airport?icao=EDDF");
-
-    var jsonOptions = new JsonSerializerOptions
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        WriteIndented = true
-    };
-
-    using var cts = new CancellationTokenSource();
-    Console.CancelKeyPress += (_, e) =>
-    {
-        e.Cancel = true;
-        cts.Cancel();
-        listener.Stop();
-    };
-
-    while (!cts.IsCancellationRequested)
-    {
-        HttpListenerContext context;
         try
         {
-            context = await listener.GetContextAsync();
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+
+            using var appContext = new BridgeTrayContext(port, autoExitOnSimQuit);
+            Application.Run(appContext);
         }
-        catch (HttpListenerException)
+        catch (Exception ex)
         {
-            break;
+            LogLine($"[BB711 Bridge] Startup error: {ex}");
+            Environment.ExitCode = 1;
         }
-
-        _ = Task.Run(async () =>
-        {
-            var req = context.Request;
-            var res = context.Response;
-
-            res.Headers.Add("Access-Control-Allow-Origin", "*");
-            res.Headers.Add("Access-Control-Allow-Methods", "GET, OPTIONS");
-            res.Headers.Add("Access-Control-Allow-Headers", "Content-Type, Accept");
-
-            if (req.HttpMethod == "OPTIONS")
-            {
-                res.StatusCode = 204;
-                res.Close();
-                return;
-            }
-
-            try
-            {
-                var path = req.Url?.AbsolutePath.TrimEnd('/').ToLowerInvariant() ?? "";
-
-                if (path == "/health")
-                {
-                    await WriteJsonAsync(res, 200, new
-                    {
-                        ok = true,
-                        simConnected = simClient.IsConnected
-                    }, jsonOptions);
-                    return;
-                }
-
-                if (path == "/api/airport")
-                {
-                    var icao = (req.QueryString["icao"] ?? "").Trim().ToUpperInvariant();
-                    if (icao.Length != 4)
-                    {
-                        await WriteJsonAsync(res, 400, new
-                        {
-                            success = false,
-                            error = "Invalid ICAO parameter. Expected 4 characters."
-                        }, jsonOptions);
-                        return;
-                    }
-
-                    if (!simClient.IsConnected)
-                    {
-                        await WriteJsonAsync(res, 503, new
-                        {
-                            success = false,
-                            error = "MSFS SimConnect is not connected."
-                        }, jsonOptions);
-                        return;
-                    }
-
-                    var result = await simClient.GetAirportExitsAsync(icao, cts.Token);
-                    if (result == null)
-                    {
-                        await WriteJsonAsync(res, 404, new
-                        {
-                            success = false,
-                            error = $"No facility data returned for {icao}."
-                        }, jsonOptions);
-                        return;
-                    }
-
-                    await WriteJsonAsync(res, 200, result, jsonOptions);
-                    return;
-                }
-
-                await WriteJsonAsync(res, 404, new { success = false, error = "Not found" }, jsonOptions);
-            }
-            catch (Exception ex)
-            {
-                await WriteJsonAsync(res, 500, new { success = false, error = ex.Message }, jsonOptions);
-            }
-        });
     }
+
+    internal static void ResetLog()
+    {
+        try
+        {
+            File.WriteAllText(LogPath, string.Empty);
+        }
+        catch
+        {
+            // Ignore log reset errors
+        }
+    }
+
+    internal static void LogLine(string message)
+    {
+        var line = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}";
+        Console.WriteLine(line);
+        try
+        {
+            lock (LogLock)
+            {
+                File.AppendAllText(LogPath, line + Environment.NewLine);
+            }
+        }
+        catch
+        {
+            // Ignore file logging errors
+        }
+    }
+
+    internal static string GetLogPath() => LogPath;
 }
 
-static async Task WriteJsonAsync(
-    HttpListenerResponse res,
-    int statusCode,
-    object payload,
-    JsonSerializerOptions options)
+internal sealed class BridgeTrayContext : ApplicationContext
 {
-    var json = JsonSerializer.Serialize(payload, options);
-    var bytes = Encoding.UTF8.GetBytes(json);
-    res.StatusCode = statusCode;
-    res.ContentType = "application/json; charset=utf-8";
-    res.ContentLength64 = bytes.Length;
-    await res.OutputStream.WriteAsync(bytes);
-    res.Close();
+    private readonly SimConnectFacilityClient _simClient;
+    private readonly HttpListener _listener;
+    private readonly CancellationTokenSource _cts;
+    private readonly NotifyIcon _notifyIcon;
+    private readonly ToolStripMenuItem _statusItem;
+    private readonly System.Windows.Forms.Timer _statusTimer;
+    private readonly Control _uiInvoker;
+    private readonly Icon _waitingIcon;
+    private readonly Icon _connectedIcon;
+    private readonly int _port;
+    private readonly Task _httpTask;
+    private bool _lastConnectedState;
+    private bool _shuttingDown;
+
+    public BridgeTrayContext(int port, bool autoExitOnSimQuit)
+    {
+        _port = port;
+        _cts = new CancellationTokenSource();
+        _simClient = new SimConnectFacilityClient();
+        _listener = new HttpListener();
+
+        // Hidden control guarantees a valid WinForms handle for cross-thread UI invokes
+        _uiInvoker = new Control();
+        _ = _uiInvoker.Handle;
+
+        _waitingIcon = CreateTrayIcon(Color.FromArgb(255, 25, 71));     // BB711 Red (Waiting)
+        _connectedIcon = CreateTrayIcon(Color.FromArgb(46, 204, 113));  // Green (Connected)
+
+        _statusItem = new ToolStripMenuItem($"Status: Waiting for MSFS (:{_port})")
+        {
+            Enabled = false
+        };
+
+        var openLogItem = new ToolStripMenuItem("Open Log", null, (_, _) => OpenLogFile());
+        var exitItem = new ToolStripMenuItem("Exit", null, (_, _) => RequestShutdown());
+
+        var menu = new ContextMenuStrip();
+        menu.Items.Add(_statusItem);
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(openLogItem);
+        menu.Items.Add(exitItem);
+
+        _notifyIcon = new NotifyIcon
+        {
+            Icon = _waitingIcon,
+            Text = TruncateTrayText($"BB711 SimConnect Bridge (Waiting :{_port})"),
+            ContextMenuStrip = menu,
+            Visible = true
+        };
+
+        if (autoExitOnSimQuit)
+        {
+            _simClient.SimQuit += () =>
+            {
+                Program.LogLine("[BB711 Bridge] MSFS closed — shutting down bridge.");
+                BeginShutdownOnUiThread();
+            };
+        }
+
+        _simClient.Start();
+
+        var prefix = $"http://127.0.0.1:{_port}/";
+        _listener.Prefixes.Add(prefix);
+        _listener.Start();
+
+        Program.LogLine($"[BB711 Bridge] Listening on {prefix} (autoExitOnSimQuit={autoExitOnSimQuit})");
+
+        _httpTask = Task.Run(() => RunHttpLoopAsync());
+
+        _statusTimer = new System.Windows.Forms.Timer { Interval = 1500 };
+        _statusTimer.Tick += (_, _) => UpdateTrayStatus();
+        _statusTimer.Start();
+        UpdateTrayStatus();
+    }
+
+    private void UpdateTrayStatus()
+    {
+        if (_shuttingDown)
+            return;
+
+        var connected = _simClient.IsConnected;
+        if (connected == _lastConnectedState && _notifyIcon.Icon != null)
+            return;
+
+        _lastConnectedState = connected;
+        if (connected)
+        {
+            _notifyIcon.Icon = _connectedIcon;
+            _notifyIcon.Text = TruncateTrayText($"BB711 SimConnect Bridge (Connected :{_port})");
+            _statusItem.Text = $"Status: Connected to MSFS (:{_port})";
+        }
+        else
+        {
+            _notifyIcon.Icon = _waitingIcon;
+            _notifyIcon.Text = TruncateTrayText($"BB711 SimConnect Bridge (Waiting :{_port})");
+            _statusItem.Text = $"Status: Waiting for MSFS (:{_port})";
+        }
+    }
+
+    private void OpenLogFile()
+    {
+        try
+        {
+            var path = Program.GetLogPath();
+            if (File.Exists(path))
+            {
+                Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+            }
+        }
+        catch (Exception ex)
+        {
+            Program.LogLine($"[BB711 Bridge] Failed to open log: {ex.Message}");
+        }
+    }
+
+    private void BeginShutdownOnUiThread()
+    {
+        if (_shuttingDown)
+            return;
+
+        try
+        {
+            if (_uiInvoker.IsHandleCreated && !_uiInvoker.IsDisposed)
+            {
+                _uiInvoker.BeginInvoke(RequestShutdown);
+                return;
+            }
+        }
+        catch
+        {
+            // Fall back to direct shutdown if UI handle is unavailable
+        }
+
+        RequestShutdown();
+    }
+
+    private void RequestShutdown()
+    {
+        if (_shuttingDown)
+            return;
+
+        _shuttingDown = true;
+        _statusTimer.Stop();
+        _notifyIcon.Visible = false;
+
+        _cts.Cancel();
+        try { _listener.Stop(); } catch { }
+        try { _simClient.Dispose(); } catch { }
+
+        ExitThread();
+    }
+
+    private async Task RunHttpLoopAsync()
+    {
+        var jsonOptions = new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            WriteIndented = true
+        };
+
+        while (!_cts.IsCancellationRequested)
+        {
+            HttpListenerContext context;
+            try
+            {
+                context = await _listener.GetContextAsync();
+            }
+            catch (HttpListenerException)
+            {
+                break;
+            }
+            catch (ObjectDisposedException)
+            {
+                break;
+            }
+
+            _ = Task.Run(async () =>
+            {
+                var req = context.Request;
+                var res = context.Response;
+
+                res.Headers.Add("Access-Control-Allow-Origin", "*");
+                res.Headers.Add("Access-Control-Allow-Methods", "GET, OPTIONS");
+                res.Headers.Add("Access-Control-Allow-Headers", "Content-Type, Accept");
+
+                if (req.HttpMethod == "OPTIONS")
+                {
+                    res.StatusCode = 204;
+                    res.Close();
+                    return;
+                }
+
+                try
+                {
+                    var path = req.Url?.AbsolutePath.TrimEnd('/').ToLowerInvariant() ?? "";
+
+                    if (path == "/health")
+                    {
+                        await WriteJsonAsync(res, 200, new
+                        {
+                            ok = true,
+                            simConnected = _simClient.IsConnected
+                        }, jsonOptions);
+                        return;
+                    }
+
+                    if (path == "/api/airport")
+                    {
+                        var icao = (req.QueryString["icao"] ?? "").Trim().ToUpperInvariant();
+                        if (icao.Length != 4)
+                        {
+                            await WriteJsonAsync(res, 400, new
+                            {
+                                success = false,
+                                error = "Invalid ICAO parameter. Expected 4 characters."
+                            }, jsonOptions);
+                            return;
+                        }
+
+                        if (!_simClient.IsConnected)
+                        {
+                            await WriteJsonAsync(res, 503, new
+                            {
+                                success = false,
+                                error = "MSFS SimConnect is not connected."
+                            }, jsonOptions);
+                            return;
+                        }
+
+                        var result = await _simClient.GetAirportExitsAsync(icao, _cts.Token);
+                        if (result == null)
+                        {
+                            await WriteJsonAsync(res, 404, new
+                            {
+                                success = false,
+                                error = $"No facility data returned for {icao}."
+                            }, jsonOptions);
+                            return;
+                        }
+
+                        await WriteJsonAsync(res, 200, result, jsonOptions);
+                        return;
+                    }
+
+                    await WriteJsonAsync(res, 404, new { success = false, error = "Not found" }, jsonOptions);
+                }
+                catch (Exception ex)
+                {
+                    await WriteJsonAsync(res, 500, new { success = false, error = ex.Message }, jsonOptions);
+                }
+            });
+        }
+    }
+
+    private static async Task WriteJsonAsync(
+        HttpListenerResponse res,
+        int statusCode,
+        object payload,
+        JsonSerializerOptions options)
+    {
+        var json = JsonSerializer.Serialize(payload, options);
+        var bytes = Encoding.UTF8.GetBytes(json);
+        res.StatusCode = statusCode;
+        res.ContentType = "application/json; charset=utf-8";
+        res.ContentLength64 = bytes.Length;
+        await res.OutputStream.WriteAsync(bytes);
+        res.Close();
+    }
+
+    private static string TruncateTrayText(string text)
+        => text.Length <= 63 ? text : text[..63];
+
+    private static Icon CreateTrayIcon(Color accentColor)
+    {
+        try
+        {
+            using var bitmap = new Bitmap(32, 32);
+            using var g = Graphics.FromImage(bitmap);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(Color.Transparent);
+
+            using var bgBrush = new SolidBrush(Color.FromArgb(20, 30, 49));
+            using var borderPen = new Pen(Color.FromArgb(82, 105, 135), 2f);
+            g.FillEllipse(bgBrush, 1, 1, 29, 29);
+            g.DrawEllipse(borderPen, 1, 1, 29, 29);
+
+            // Runway bar + status dot
+            using var rwyBrush = new SolidBrush(Color.White);
+            g.FillRectangle(rwyBrush, 13, 7, 6, 18);
+
+            using var dotBrush = new SolidBrush(accentColor);
+            g.FillEllipse(dotBrush, 20, 20, 10, 10);
+
+            return Icon.FromHandle(bitmap.GetHicon());
+        }
+        catch
+        {
+            return (Icon)SystemIcons.Application.Clone();
+        }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _statusTimer.Dispose();
+            _notifyIcon.Visible = false;
+            _notifyIcon.Dispose();
+            _waitingIcon.Dispose();
+            _connectedIcon.Dispose();
+            _uiInvoker.Dispose();
+            _cts.Cancel();
+            try { _listener.Close(); } catch { }
+            _simClient.Dispose();
+            _cts.Dispose();
+            _ = _httpTask;
+        }
+        base.Dispose(disposing);
+    }
 }
