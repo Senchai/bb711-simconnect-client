@@ -17,3 +17,13 @@ d) Redistribute self-compiled binaries to third parties.
 
 3. NO WARRANTY
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## 4. THIRD-PARTY COMPONENTS
+
+This project may include unmodified third-party libraries and runtime components required for its operation.
+
+Such components remain the property of their respective copyright holders and are not covered by the proprietary license of this project. Their use and redistribution are subject to their respective licenses and applicable terms.
+
+This is the case for SimConnect.dll and Microsoft.FlightSimulator.SimConnect.dll
+
+
