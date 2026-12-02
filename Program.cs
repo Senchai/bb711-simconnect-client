@@ -45,8 +45,9 @@ static async Task RunBridgeAsync(string[] args)
     listener.Prefixes.Add(prefix);
     listener.Start();
 
+    // String to show user the port we listen to
     Console.WriteLine($"[BB711 Bridge] Listening on {prefix}");
-    Console.WriteLine($"[BB711 Bridge] Example: {prefix}api/airport?icao=EDDF");
+    //Console.WriteLine($"[BB711 Bridge] Example: {prefix}api/airport?icao=EDDF");
 
     var jsonOptions = new JsonSerializerOptions
     {
