@@ -18,6 +18,7 @@ public sealed class SimConnectFacilityClient : IDisposable
     private CollectedAirportFacility? _activeCollection;
 
     public bool IsConnected => _simConnect != null;
+    public event Action? SimQuit;
 
     public void Start()
     {
@@ -198,6 +199,7 @@ public sealed class SimConnectFacilityClient : IDisposable
     {
         Console.WriteLine("[SimConnect] MSFS closed.");
         Disconnect();
+        SimQuit?.Invoke();
     }
 
     private void OnRecvException(SimConnect sender, SIMCONNECT_RECV_EXCEPTION data)
