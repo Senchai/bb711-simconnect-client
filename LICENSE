@@ -1,0 +1,19 @@
+Proprietary Source-Available License
+Copyright (c) 2026 BB711 Team / Senchai. All rights reserved.
+
+1. PURPOSE & GRANT OF LICENSE
+This source code is made publicly available strictly for transparency, security auditing, and personal verification purposes. 
+
+You are granted a limited, non-exclusive, non-transferable, revocable license to:
+a) View and inspect the source code; and
+b) Compile (build) the source code locally on your own machine solely for your own personal use in conjunction with the official "BB711 EFB" application.
+
+2. RESTRICTIONS
+Except as explicitly permitted in Section 1, you may NOT:
+a) Use, copy, modify, merge, publish, distribute, sublicense, or sell the source code or compiled binaries in whole or in part;
+b) Integrate this code, its logic, or its communication protocols into any other software, project, or third-party application;
+c) Use this software or any derivative thereof to access, scrape, query, or interact with BB711 servers, APIs, or proprietary data outside of the official, unmodified BB711 EFB application workflow;
+d) Redistribute self-compiled binaries to third parties.
+
+3. NO WARRANTY
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
