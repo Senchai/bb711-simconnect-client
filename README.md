@@ -58,7 +58,7 @@ It calculates the taxi-exit distances from the threshold for each runway and mak
 
 `http://127.0.0.1:7117/api/airport?icao=EDDF`
 
-When launched through the MSFS `exe.xml`, it runs completely invisibly in the background, writes diagnostic messages to `BB711SimConnectBridge.log` alongside the `.exe`, and automatically shuts down when MSFS is closed.
+When launched through the MSFS `exe.xml`, it runs completely invisibly (besides the taskbar icon) in the background, writes diagnostic messages to `BB711SimConnectBridge.log` alongside the `.exe`, and automatically shuts down when MSFS is closed.
 
 ## Requirements
 
