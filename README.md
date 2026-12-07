@@ -17,7 +17,7 @@ Startet sie manuell oder über die MSFS `exe.xml`, läuft sie ohne Konsolenfenst
 ## Bauen & Publishen
 
 ```powershell
-cd Tools\BB711SimConnectBridge
+cd BB711SimConnectBridge
 dotnet publish -c Release -o .\dist
 ```
 
@@ -35,7 +35,7 @@ Optionale Startparameter:
 Wenn die Bridge nicht läuft, greift die BB711 EFB App automatisch auf die BB711-Datenbank bzw. `FacilityLoader` zurück.
 
 ## Verifizierung (SHA-256 Checksumme) - Beide Files sind im BB711 Discord zu finden
-Um sicherzustellen, dass die offizielle EXE-Datei, sowie die efb app selber nicht manipuliert wurden, kannst du den SHA-256-Hash überprüfen:
+Um die Integrität der heruntergeladenen Dateien zu überprüfen, kannst du deren SHA-256-Hash mit den offiziell im BB711 Discord veröffentlichten Prüfsummen und deren Dateien vergleichen.
 
 * **Datei:** `BB711SimConnectBridge.zip`
 * **SHA-256:** `2e2306f657135986d31672d61d26ce5d16a6f07bb321e47ab75bd1837ddae644`
@@ -96,7 +96,7 @@ If the bridge is not running, the BB711 EFB App automatically falls back to the 
 
 ## Verification (SHA-256 Checksum) - Both files available in BB711 Discord
 
-To ensure that the official EXE file, as well as the efb app itself have not been tampered with, you can verify its SHA-256 hash:
+To verify the integrity of the downloaded files, compare their SHA-256 hashes with the official checksums published in the BB711 Discord and the files.
 
 - **File:** `BB711SimConnectBridge.zip`
 - **SHA-256:** `2e2306f657135986d31672d61d26ce5d16a6f07bb321e47ab75bd1837ddae644`
