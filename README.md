@@ -36,13 +36,23 @@ Optionale Startparameter:
 Wenn die Bridge nicht läuft, greift die BB711 EFB App automatisch auf die BB711-Datenbank bzw. `FacilityLoader` zurück.
 
 ## Verifizierung (SHA-256 Checksumme)
-Um sicherzustellen, dass die offizielle EXE-Datei nicht manipuliert wurde, kannst du den SHA-256-Hash überprüfen:
+Um sicherzustellen, dass die offizielle EXE-Datei, sowie die efb app selber nicht manipuliert wurden, kannst du den SHA-256-Hash überprüfen:
 
 * **Datei:** `BB711SimConnectBridge.zip`
 * **SHA-256:** `2e2306f657135986d31672d61d26ce5d16a6f07bb321e47ab75bd1837ddae644`
 
+- **File:** `bb711-efb-app.zip`
+- **SHA-256:** `CEF00B765CE6DF608712779952B6E10FB37AD059F70AAFEE809F8583B32A28AE`
+
 Überprüfung in der Windows PowerShell:
-`Get-FileHash .\BB711SimConnectBridge.zip -Algorithm SHA256`
+
+```powershell
+Get-FileHash .\BB711SimConnectBridge.zip -Algorithm SHA256
+```
+
+```powershell
+Get-FileHash .\bb711-efb-app.zip -Algorithm SHA256
+```
 
 
 --------------------------------------------------
@@ -73,6 +83,7 @@ cd BB711SimConnectBridge
 dotnet publish -c Release -o .\dist 
 ```
 
+
 Optional parameters:
 
 - `--port 7117` — use a different HTTP port
@@ -87,13 +98,20 @@ If the bridge is not running, the BB711 EFB App automatically falls back to the 
 
 ## Verification (SHA-256 Checksum)
 
-To ensure that the official EXE file has not been tampered with, you can verify its SHA-256 hash:
+To ensure that the official EXE file, as well as the efb app itself have not been tampered with, you can verify its SHA-256 hash:
 
 - **File:** `BB711SimConnectBridge.zip`
 - **SHA-256:** `2e2306f657135986d31672d61d26ce5d16a6f07bb321e47ab75bd1837ddae644`
+
+- **File:** `bb711-efb-app.zip`
+- **SHA-256:** `CEF00B765CE6DF608712779952B6E10FB37AD059F70AAFEE809F8583B32A28AE`
 
 Verification in Windows PowerShell:
 
 ```powershell
 Get-FileHash .\BB711SimConnectBridge.zip -Algorithm SHA256
+```
+
+```powershell
+Get-FileHash .\bb711-efb-app.zip -Algorithm SHA256
 ```
