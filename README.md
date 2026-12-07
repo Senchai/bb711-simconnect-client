@@ -41,7 +41,7 @@ Um sicherzustellen, dass die offizielle EXE-Datei, sowie die efb app selber nich
 * **SHA-256:** `2e2306f657135986d31672d61d26ce5d16a6f07bb321e47ab75bd1837ddae644`
 
 - **File:** `bb711-efb-app.zip`
-- **SHA-256:** `CEF00B765CE6DF608712779952B6E10FB37AD059F70AAFEE809F8583B32A28AE`
+- **SHA-256:** `40608E573CBCF40D100A938912340B3A2DC433418CD66B3A1EAE6B965D562189`
 
 Überprüfung in der Windows PowerShell:
 
