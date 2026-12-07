@@ -6,7 +6,7 @@ This source code is made publicly available strictly for transparency, security 
 
 You are granted a limited, non-exclusive, non-transferable, revocable license to:
 a) View and inspect the source code; and
-b) Compile (build) the source code locally on your own machine solely for your own personal use in conjunction with the official "BB711 EFB" application.
+b) Compile (build), run, and use the resulting binaries locally on your own machine, solely for your own personal use and exclusively in conjunction with the official, unmodified "BB711 EFB" application.
 
 2. RESTRICTIONS
 Except as explicitly permitted in Section 1, you may NOT:
@@ -20,12 +20,18 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ## 4. THIRD-PARTY COMPONENTS
 
-This project may include unmodified third-party libraries and runtime components required for its operation.
+This project may use third-party libraries and runtime components required for its operation.
 
-Such components remain the property of their respective copyright holders and are not covered by the proprietary license of this project. Their use and redistribution are subject to their respective licenses and applicable terms.
+Such components remain the property of their respective copyright holders and are NOT covered by this project's proprietary license. Their use, copying, and redistribution are governed exclusively by their respective licenses and applicable terms.
 
-This is the case for SimConnect.dll and Microsoft.FlightSimulator.SimConnect.dll, which are owned by Microsoft and its partners.
+This includes, but is not limited to:
 
-MSFS 2024 SDK EULA
-https://docs.flightsimulator.com/msfs2024/flighting/introduction/sdk-eula/
+- `SimConnect.dll`
+- `Microsoft.FlightSimulator.SimConnect.dll`
+
+These components are provided by Microsoft as part of the Microsoft Flight Simulator SDK.
+
+This license does not grant any additional rights to use, copy, modify, or redistribute these third-party components beyond those expressly permitted by their respective license terms.
+
+For further information, please refer to the [Microsoft Flight Simulator 2024 SDK EULA](https://docs.flightsimulator.com/msfs2024/flighting/introduction/sdk-eula/).
 
