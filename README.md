@@ -31,11 +31,10 @@ Optionale Startparameter:
 ## Test im Browser (während MSFS läuft)
 
 - Status: `http://127.0.0.1:7117/health`
-- (not supported atm, due to api) Airport-Exits: `http://127.0.0.1:7117/api/airport?icao=EDDF`
 
 Wenn die Bridge nicht läuft, greift die BB711 EFB App automatisch auf die BB711-Datenbank bzw. `FacilityLoader` zurück.
 
-## Verifizierung (SHA-256 Checksumme)
+## Verifizierung (SHA-256 Checksumme) - Beide Files sind im BB711 Discord zu finden
 Um sicherzustellen, dass die offizielle EXE-Datei, sowie die efb app selber nicht manipuliert wurden, kannst du den SHA-256-Hash überprüfen:
 
 * **Datei:** `BB711SimConnectBridge.zip`
@@ -92,11 +91,10 @@ Optional parameters:
 ## Browser Testing (while MSFS is running)
 
 - Status: `http://127.0.0.1:7117/health`
-- (not supported atm, due to api) Airport exits: `http://127.0.0.1:7117/api/airport?icao=EDDF`
 
 If the bridge is not running, the BB711 EFB App automatically falls back to the BB711 database or the `FacilityLoader`.
 
-## Verification (SHA-256 Checksum)
+## Verification (SHA-256 Checksum) - Both files available in BB711 Discord
 
 To ensure that the official EXE file, as well as the efb app itself have not been tampered with, you can verify its SHA-256 hash:
 
@@ -104,7 +102,7 @@ To ensure that the official EXE file, as well as the efb app itself have not bee
 - **SHA-256:** `2e2306f657135986d31672d61d26ce5d16a6f07bb321e47ab75bd1837ddae644`
 
 - **File:** `bb711-efb-app.zip`
-- **SHA-256:** `CEF00B765CE6DF608712779952B6E10FB37AD059F70AAFEE809F8583B32A28AE`
+- **SHA-256:** `40608E573CBCF40D100A938912340B3A2DC433418CD66B3A1EAE6B965D562189`
 
 Verification in Windows PowerShell:
 
