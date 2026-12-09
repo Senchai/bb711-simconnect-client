@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -99,6 +100,12 @@ internal static class Program
 
 internal sealed class BridgeTrayContext : ApplicationContext
 {
+    private static readonly string[] MsfsProcessNames =
+    {
+        "FlightSimulator2024",
+        "FlightSimulator"
+    };
+
     private readonly SimConnectFacilityClient _simClient;
     private readonly HttpListener _listener;
     private readonly CancellationTokenSource _cts;
@@ -109,15 +116,20 @@ internal sealed class BridgeTrayContext : ApplicationContext
     private readonly Icon _waitingIcon;
     private readonly Icon _connectedIcon;
     private readonly int _port;
+    private readonly bool _autoExitOnSimQuit;
     private readonly Task _httpTask;
     private bool _lastConnectedState;
+    private bool _msfsObservedRunning;
+    private int _consecutiveMsfsMissingTicks;
     private bool _shuttingDown;
+    private bool _disposed;
 
     public BridgeTrayContext(int port, bool autoExitOnSimQuit)
     {
         _port = port;
+        _autoExitOnSimQuit = autoExitOnSimQuit;
         _cts = new CancellationTokenSource();
-        _simClient = new SimConnectFacilityClient();
+        _simClient = new SimConnectFacilityClient(Program.LogLine);
         _listener = new HttpListener();
 
         // Hidden control guarantees a valid WinForms handle for cross-thread UI invokes
@@ -149,12 +161,24 @@ internal sealed class BridgeTrayContext : ApplicationContext
             Visible = true
         };
 
-        if (autoExitOnSimQuit)
+        // Arm CTD watchdog immediately if MSFS is already running (e.g. launched via exe.xml)
+        _msfsObservedRunning = IsMsfsProcessRunning();
+
+        if (_autoExitOnSimQuit)
         {
             _simClient.SimQuit += () =>
             {
-                Program.LogLine("[BB711 Bridge] MSFS closed — shutting down bridge.");
+                Program.LogLine("[BB711 Bridge] MSFS closed (OnRecvQuit) — shutting down bridge.");
                 BeginShutdownOnUiThread();
+            };
+
+            _simClient.SimConnectionLost += () =>
+            {
+                if (!IsMsfsProcessRunning())
+                {
+                    Program.LogLine("[BB711 Bridge] SimConnect connection lost and MSFS exited (CTD) — shutting down bridge.");
+                    BeginShutdownOnUiThread();
+                }
             };
         }
 
@@ -164,7 +188,7 @@ internal sealed class BridgeTrayContext : ApplicationContext
         _listener.Prefixes.Add(prefix);
         _listener.Start();
 
-        Program.LogLine($"[BB711 Bridge] Listening on {prefix} (autoExitOnSimQuit={autoExitOnSimQuit})");
+        Program.LogLine($"[BB711 Bridge] Listening on {prefix} (autoExitOnSimQuit={_autoExitOnSimQuit}, msfsRunningAtStart={_msfsObservedRunning})");
 
         _httpTask = Task.Run(() => RunHttpLoopAsync());
 
@@ -179,7 +203,25 @@ internal sealed class BridgeTrayContext : ApplicationContext
         if (_shuttingDown)
             return;
 
+        var msfsRunning = IsMsfsProcessRunning();
         var connected = _simClient.IsConnected;
+
+        if (msfsRunning || connected)
+        {
+            _msfsObservedRunning = true;
+            _consecutiveMsfsMissingTicks = 0;
+        }
+        else if (_autoExitOnSimQuit && _msfsObservedRunning)
+        {
+            _consecutiveMsfsMissingTicks++;
+            if (_consecutiveMsfsMissingTicks >= 2)
+            {
+                Program.LogLine("[BB711 Bridge] MSFS process no longer running (closed or CTD) — shutting down bridge.");
+                RequestShutdown();
+                return;
+            }
+        }
+
         if (connected == _lastConnectedState && _notifyIcon.Icon != null)
             return;
 
@@ -196,6 +238,51 @@ internal sealed class BridgeTrayContext : ApplicationContext
             _notifyIcon.Text = TruncateTrayText($"BB711 SimConnect Bridge (Waiting :{_port})");
             _statusItem.Text = $"Status: Waiting for MSFS (:{_port})";
         }
+    }
+
+    private static bool IsMsfsProcessRunning()
+    {
+        foreach (var name in MsfsProcessNames)
+        {
+            Process[]? processes = null;
+            try
+            {
+                processes = Process.GetProcessesByName(name);
+                foreach (var proc in processes)
+                {
+                    try
+                    {
+                        if (!proc.HasExited)
+                            return true;
+                    }
+                    catch (Win32Exception)
+                    {
+                        // Elevated MSFS process still exists even if HasExited is access-denied
+                        return true;
+                    }
+                    catch
+                    {
+                        // Process exited between enumeration and HasExited check
+                    }
+                }
+            }
+            catch
+            {
+                // Ignore enumeration errors
+            }
+            finally
+            {
+                if (processes != null)
+                {
+                    foreach (var proc in processes)
+                    {
+                        try { proc.Dispose(); } catch { }
+                    }
+                }
+            }
+        }
+
+        return false;
     }
 
     private void OpenLogFile()
@@ -280,19 +367,18 @@ internal sealed class BridgeTrayContext : ApplicationContext
                 var req = context.Request;
                 var res = context.Response;
 
-                res.Headers.Add("Access-Control-Allow-Origin", "*");
-                res.Headers.Add("Access-Control-Allow-Methods", "GET, OPTIONS");
-                res.Headers.Add("Access-Control-Allow-Headers", "Content-Type, Accept");
-
-                if (req.HttpMethod == "OPTIONS")
-                {
-                    res.StatusCode = 204;
-                    res.Close();
-                    return;
-                }
-
                 try
                 {
+                    res.Headers.Add("Access-Control-Allow-Origin", "*");
+                    res.Headers.Add("Access-Control-Allow-Methods", "GET, OPTIONS");
+                    res.Headers.Add("Access-Control-Allow-Headers", "Content-Type, Accept");
+
+                    if (req.HttpMethod == "OPTIONS")
+                    {
+                        res.StatusCode = 204;
+                        return;
+                    }
+
                     var path = req.Url?.AbsolutePath.TrimEnd('/').ToLowerInvariant() ?? "";
 
                     if (path == "/health")
@@ -347,7 +433,18 @@ internal sealed class BridgeTrayContext : ApplicationContext
                 }
                 catch (Exception ex)
                 {
-                    await WriteJsonAsync(res, 500, new { success = false, error = ex.Message }, jsonOptions);
+                    try
+                    {
+                        await WriteJsonAsync(res, 500, new { success = false, error = ex.Message }, jsonOptions);
+                    }
+                    catch
+                    {
+                        // Ignore response write errors on client disconnect
+                    }
+                }
+                finally
+                {
+                    try { res.Close(); } catch { }
                 }
             });
         }
@@ -365,7 +462,6 @@ internal sealed class BridgeTrayContext : ApplicationContext
         res.ContentType = "application/json; charset=utf-8";
         res.ContentLength64 = bytes.Length;
         await res.OutputStream.WriteAsync(bytes);
-        res.Close();
     }
 
     private static string TruncateTrayText(string text)
@@ -402,18 +498,22 @@ internal sealed class BridgeTrayContext : ApplicationContext
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing)
+        if (disposing && !_disposed)
         {
-            _statusTimer.Dispose();
-            _notifyIcon.Visible = false;
-            _notifyIcon.Dispose();
-            _waitingIcon.Dispose();
-            _connectedIcon.Dispose();
-            _uiInvoker.Dispose();
-            _cts.Cancel();
+            _disposed = true;
+            _shuttingDown = true;
+
+            try { _statusTimer.Stop(); } catch { }
+            try { _statusTimer.Dispose(); } catch { }
+            try { _notifyIcon.Visible = false; } catch { }
+            try { _notifyIcon.Dispose(); } catch { }
+            try { _waitingIcon.Dispose(); } catch { }
+            try { _connectedIcon.Dispose(); } catch { }
+            try { _uiInvoker.Dispose(); } catch { }
+            try { _cts.Cancel(); } catch { }
             try { _listener.Close(); } catch { }
-            _simClient.Dispose();
-            _cts.Dispose();
+            try { _simClient.Dispose(); } catch { }
+            try { _cts.Dispose(); } catch { }
             _ = _httpTask;
         }
         base.Dispose(disposing);

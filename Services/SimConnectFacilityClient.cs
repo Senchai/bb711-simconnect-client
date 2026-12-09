@@ -7,21 +7,54 @@ namespace BB711SimConnectBridge.Services;
 public sealed class SimConnectFacilityClient : IDisposable
 {
     private const int WmUserSimConnect = 0x0402;
+
+    private sealed class PendingFacilityRequest
+    {
+        public string Icao { get; }
+        public uint RequestId { get; }
+        public TaskCompletionSource<CollectedAirportFacility> Tcs { get; }
+        public CollectedAirportFacility Collection { get; }
+
+        public PendingFacilityRequest(
+            string icao,
+            uint requestId,
+            TaskCompletionSource<CollectedAirportFacility> tcs)
+        {
+            Icao = icao;
+            RequestId = requestId;
+            Tcs = tcs;
+            Collection = new CollectedAirportFacility { Icao = icao };
+        }
+    }
+
     private readonly SemaphoreSlim _requestLock = new(1, 1);
-    private readonly object _connLock = new();
+    private readonly object _queueLock = new();
+    private readonly AutoResetEvent _wakePumpEvent = new(false);
+    private readonly Action<string> _log;
 
     private SimConnect? _simConnect;
     private Thread? _pumpThread;
     private volatile bool _disposed;
+    private volatile bool _isConnected;
 
-    private TaskCompletionSource<CollectedAirportFacility>? _activeTcs;
-    private CollectedAirportFacility? _activeCollection;
+    private int _nextRequestId = 100;
+    private PendingFacilityRequest? _queuedRequest;
+    private PendingFacilityRequest? _activeRequest;
 
-    public bool IsConnected => _simConnect != null;
+    public bool IsConnected => _isConnected && !_disposed;
     public event Action? SimQuit;
+    public event Action? SimConnectionLost;
+
+    public SimConnectFacilityClient(Action<string>? log = null)
+    {
+        _log = log ?? Console.WriteLine;
+    }
 
     public void Start()
     {
+        if (_pumpThread != null)
+            return;
+
         _pumpThread = new Thread(PumpLoop)
         {
             IsBackground = true,
@@ -35,28 +68,35 @@ public sealed class SimConnectFacilityClient : IDisposable
         CancellationToken cancellationToken = default)
     {
         var normalized = (icao ?? "").Trim().ToUpperInvariant();
-        if (normalized.Length != 4)
+        if (normalized.Length != 4 || _disposed || !_isConnected)
             return null;
 
         await _requestLock.WaitAsync(cancellationToken);
+        TaskCompletionSource<CollectedAirportFacility>? tcs = null;
+
         try
         {
-            var sim = EnsureConnected();
-            if (sim == null)
+            if (_disposed || !_isConnected)
                 return null;
 
-            var tcs = new TaskCompletionSource<CollectedAirportFacility>(
+            tcs = new TaskCompletionSource<CollectedAirportFacility>(
                 TaskCreationOptions.RunContinuationsAsynchronously);
 
-            _activeCollection = new CollectedAirportFacility { Icao = normalized };
-            _activeTcs = tcs;
+            var requestId = unchecked((uint)Interlocked.Increment(ref _nextRequestId));
+            if (requestId == 0)
+                requestId = unchecked((uint)Interlocked.Increment(ref _nextRequestId));
 
-            sim.RequestFacilityData(
-                FacilityDefineId.AirportLayout,
-                FacilityRequestId.AirportLayout,
-                normalized,
-                ""
-            );
+            var request = new PendingFacilityRequest(normalized, requestId, tcs);
+
+            lock (_queueLock)
+            {
+                if (_disposed || !_isConnected)
+                    return null;
+
+                _queuedRequest = request;
+            }
+
+            _wakePumpEvent.Set();
 
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeoutCts.CancelAfter(TimeSpan.FromSeconds(5));
@@ -71,47 +111,60 @@ public sealed class SimConnectFacilityClient : IDisposable
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[SimConnect] Error fetching {normalized}: {ex.Message}");
-            Disconnect();
+            _log($"[SimConnect] Error fetching {normalized}: {ex.Message}");
             return null;
         }
         finally
         {
-            _activeTcs = null;
-            _activeCollection = null;
-            _requestLock.Release();
-        }
-    }
-
-    private SimConnect? EnsureConnected()
-    {
-        lock (_connLock)
-        {
-            if (_simConnect != null)
-                return _simConnect;
+            if (tcs != null)
+            {
+                lock (_queueLock)
+                {
+                    if (ReferenceEquals(_queuedRequest?.Tcs, tcs))
+                        _queuedRequest = null;
+                    if (ReferenceEquals(_activeRequest?.Tcs, tcs))
+                        _activeRequest = null;
+                }
+            }
 
             try
             {
-                var sim = new SimConnect("BB711SimConnectBridge", IntPtr.Zero, WmUserSimConnect, null, 0);
-                RegisterDefinitions(sim);
-                sim.OnRecvOpen += OnRecvOpen;
-                sim.OnRecvQuit += OnRecvQuit;
-                sim.OnRecvException += OnRecvException;
-                sim.OnRecvFacilityData += OnRecvFacilityData;
-                sim.OnRecvFacilityDataEnd += OnRecvFacilityDataEnd;
-                _simConnect = sim;
-                Console.WriteLine("[SimConnect] Connected to MSFS.");
-                return _simConnect;
+                _requestLock.Release();
             }
-            catch (COMException)
+            catch (ObjectDisposedException)
             {
-                return null;
+                // Ignore if client is shutting down
             }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"[SimConnect] Connect error: {ex.Message}");
-                return null;
-            }
+        }
+    }
+
+    private bool TryConnectOnPumpThread()
+    {
+        if (_simConnect != null)
+            return true;
+
+        try
+        {
+            var sim = new SimConnect("BB711SimConnectBridge", IntPtr.Zero, WmUserSimConnect, null, 0);
+            RegisterDefinitions(sim);
+            sim.OnRecvOpen += OnRecvOpen;
+            sim.OnRecvQuit += OnRecvQuit;
+            sim.OnRecvException += OnRecvException;
+            sim.OnRecvFacilityData += OnRecvFacilityData;
+            sim.OnRecvFacilityDataEnd += OnRecvFacilityDataEnd;
+            _simConnect = sim;
+            _isConnected = true;
+            _log("[SimConnect] Connected to MSFS.");
+            return true;
+        }
+        catch (COMException)
+        {
+            return false;
+        }
+        catch (Exception ex)
+        {
+            _log($"[SimConnect] Connect error: {ex.Message}");
+            return false;
         }
     }
 
@@ -167,54 +220,122 @@ public sealed class SimConnectFacilityClient : IDisposable
 
     private void PumpLoop()
     {
-        while (!_disposed)
+        try
         {
-            var sim = EnsureConnected();
-            if (sim != null)
+            while (!_disposed)
             {
+                if (_simConnect == null)
+                {
+                    if (!TryConnectOnPumpThread())
+                    {
+                        CancelPendingRequests();
+                        WaitPumpSignal(2000);
+                        continue;
+                    }
+                }
+
+                // Execute all SimConnect calls strictly on the dedicated SimConnectPump thread
+                PendingFacilityRequest? nextRequest = null;
+                lock (_queueLock)
+                {
+                    if (_queuedRequest != null)
+                    {
+                        nextRequest = _queuedRequest;
+                        _queuedRequest = null;
+                        _activeRequest = nextRequest;
+                    }
+                }
+
+                if (nextRequest != null && _simConnect != null)
+                {
+                    try
+                    {
+                        _log($"[SimConnect] RequestFacilityData {nextRequest.Icao} (id={nextRequest.RequestId})");
+                        _simConnect.RequestFacilityData(
+                            FacilityDefineId.AirportLayout,
+                            (FacilityRequestId)nextRequest.RequestId,
+                            nextRequest.Icao,
+                            ""
+                        );
+                    }
+                    catch (Exception ex)
+                    {
+                        _log($"[SimConnect] RequestFacilityData error ({nextRequest.Icao}): {ex.Message}");
+                        nextRequest.Tcs.TrySetException(ex);
+                        DisconnectOnPumpThread(notifyLost: true);
+                        WaitPumpSignal(2000);
+                        continue;
+                    }
+                }
+
                 try
                 {
-                    sim.ReceiveMessage();
+                    _simConnect?.ReceiveMessage();
                 }
                 catch (Exception ex)
                 {
-                    Console.WriteLine($"[SimConnect] ReceiveMessage error: {ex.Message}");
-                    Disconnect();
+                    _log($"[SimConnect] ReceiveMessage error: {ex.Message}");
+                    DisconnectOnPumpThread(notifyLost: true);
+                    WaitPumpSignal(2000);
+                    continue;
                 }
-                Thread.Sleep(20);
+
+                WaitPumpSignal(20);
             }
-            else
-            {
-                Thread.Sleep(2000);
-            }
+        }
+        finally
+        {
+            DisconnectOnPumpThread(notifyLost: false);
+        }
+    }
+
+    private void WaitPumpSignal(int millisecondsTimeout)
+    {
+        if (_disposed)
+            return;
+
+        try
+        {
+            _wakePumpEvent.WaitOne(millisecondsTimeout);
+        }
+        catch (ObjectDisposedException)
+        {
+            // Ignore during shutdown
         }
     }
 
     private void OnRecvOpen(SimConnect sender, SIMCONNECT_RECV_OPEN data)
     {
-        Console.WriteLine($"[SimConnect] Open: {data.szApplicationName}");
+        _log($"[SimConnect] Open: {data.szApplicationName}");
     }
 
     private void OnRecvQuit(SimConnect sender, SIMCONNECT_RECV data)
     {
-        Console.WriteLine("[SimConnect] MSFS closed.");
-        Disconnect();
+        _log("[SimConnect] MSFS closed (OnRecvQuit).");
+        DisconnectOnPumpThread(notifyLost: false);
         SimQuit?.Invoke();
     }
 
     private void OnRecvException(SimConnect sender, SIMCONNECT_RECV_EXCEPTION data)
     {
-        Console.WriteLine($"[SimConnect] Exception {data.dwException} (SendID={data.dwSendID}, Index={data.dwIndex})");
+        _log($"[SimConnect] Exception {data.dwException} (SendID={data.dwSendID}, Index={data.dwIndex})");
     }
 
     private void OnRecvFacilityData(SimConnect sender, SIMCONNECT_RECV_FACILITY_DATA data)
     {
-        var collection = _activeCollection;
-        if (collection == null || data.UserRequestId != (uint)FacilityRequestId.AirportLayout)
+        PendingFacilityRequest? active;
+        lock (_queueLock)
+        {
+            active = _activeRequest;
+        }
+
+        if (active == null || data.UserRequestId != active.RequestId)
             return;
 
         if (data.Data is not { Length: > 0 })
             return;
+
+        var collection = active.Collection;
 
         switch (data.Type)
         {
@@ -251,30 +372,71 @@ public sealed class SimConnectFacilityClient : IDisposable
 
     private void OnRecvFacilityDataEnd(SimConnect sender, SIMCONNECT_RECV_FACILITY_DATA_END data)
     {
-        var collection = _activeCollection;
-        var tcs = _activeTcs;
-        if (collection != null && tcs != null && data.RequestId == (uint)FacilityRequestId.AirportLayout)
+        PendingFacilityRequest? active;
+        lock (_queueLock)
         {
-            tcs.TrySetResult(collection);
+            active = _activeRequest;
+            if (active != null && data.RequestId == active.RequestId)
+                _activeRequest = null;
+        }
+
+        if (active != null && data.RequestId == active.RequestId)
+        {
+            active.Tcs.TrySetResult(active.Collection);
         }
     }
 
-    private void Disconnect()
+    private void CancelPendingRequests()
     {
-        lock (_connLock)
+        PendingFacilityRequest? queued;
+        PendingFacilityRequest? active;
+        lock (_queueLock)
         {
-            if (_simConnect != null)
-            {
-                try { _simConnect.Dispose(); } catch { }
-                _simConnect = null;
-            }
+            queued = _queuedRequest;
+            active = _activeRequest;
+            _queuedRequest = null;
+            _activeRequest = null;
+        }
+
+        queued?.Tcs.TrySetCanceled();
+        active?.Tcs.TrySetCanceled();
+    }
+
+    private void DisconnectOnPumpThread(bool notifyLost)
+    {
+        var wasConnected = _isConnected;
+        _isConnected = false;
+        CancelPendingRequests();
+
+        if (_simConnect != null)
+        {
+            try { _simConnect.Dispose(); } catch { }
+            _simConnect = null;
+        }
+
+        if (notifyLost && wasConnected && !_disposed)
+        {
+            SimConnectionLost?.Invoke();
         }
     }
 
     public void Dispose()
     {
+        if (_disposed)
+            return;
+
         _disposed = true;
-        Disconnect();
-        _requestLock.Dispose();
+        _isConnected = false;
+        CancelPendingRequests();
+
+        try { _wakePumpEvent.Set(); } catch { }
+
+        if (_pumpThread != null && _pumpThread.IsAlive && Thread.CurrentThread != _pumpThread)
+        {
+            _pumpThread.Join(1500);
+        }
+
+        try { _wakePumpEvent.Dispose(); } catch { }
+        try { _requestLock.Dispose(); } catch { }
     }
 }
