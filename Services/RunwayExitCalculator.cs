@@ -251,7 +251,7 @@ public static class RunwayExitCalculator
 
     private static string? ResolveTaxiName(IReadOnlyList<string> taxiNames, int nameIndex)
     {
-        if (nameIndex <= 0 || nameIndex >= taxiNames.Count)
+        if (nameIndex < 0 || nameIndex >= taxiNames.Count)
             return null;
         var raw = taxiNames[nameIndex]?.Trim();
         return string.IsNullOrWhiteSpace(raw) ? null : raw;

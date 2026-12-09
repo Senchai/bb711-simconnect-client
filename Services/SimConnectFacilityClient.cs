@@ -6,7 +6,9 @@ namespace BB711SimConnectBridge.Services;
 
 public sealed class SimConnectFacilityClient : IDisposable
 {
-    private const int WmUserSimConnect = 0x0402;
+    private const int ConnectRetryDelayMs = 3000;
+    private const int PostOpenSettleMs = 2000;
+    private const int IdleWaitTimeoutMs = 1000;
 
     private sealed class PendingFacilityRequest
     {
@@ -30,6 +32,7 @@ public sealed class SimConnectFacilityClient : IDisposable
     private readonly SemaphoreSlim _requestLock = new(1, 1);
     private readonly object _queueLock = new();
     private readonly AutoResetEvent _wakePumpEvent = new(false);
+    private readonly AutoResetEvent _simConnectEvent = new(false);
     private readonly Action<string> _log;
 
     private SimConnect? _simConnect;
@@ -37,6 +40,8 @@ public sealed class SimConnectFacilityClient : IDisposable
     private volatile bool _disposed;
     private volatile bool _isConnected;
 
+    private long _openTimestampUtcTicks;
+    private long _connectAttemptUtcTicks;
     private int _nextRequestId = 100;
     private PendingFacilityRequest? _queuedRequest;
     private PendingFacilityRequest? _activeRequest;
@@ -143,18 +148,22 @@ public sealed class SimConnectFacilityClient : IDisposable
         if (_simConnect != null)
             return true;
 
+        if (!MsfsProcessMonitor.IsMsfsProcessRunning())
+            return false;
+
         try
         {
-            var sim = new SimConnect("BB711SimConnectBridge", IntPtr.Zero, WmUserSimConnect, null, 0);
-            RegisterDefinitions(sim);
+            // Use WaitHandle-driven SimConnect notification (no Win32 HWND needed, zero busy polling)
+            var sim = new SimConnect("BB711SimConnectBridge", IntPtr.Zero, 0, _simConnectEvent, 0);
             sim.OnRecvOpen += OnRecvOpen;
             sim.OnRecvQuit += OnRecvQuit;
             sim.OnRecvException += OnRecvException;
             sim.OnRecvFacilityData += OnRecvFacilityData;
             sim.OnRecvFacilityDataEnd += OnRecvFacilityDataEnd;
             _simConnect = sim;
-            _isConnected = true;
-            _log("[SimConnect] Connected to MSFS.");
+            _isConnected = false; // Becomes true strictly inside OnRecvOpen after definitions register
+            Interlocked.Exchange(ref _connectAttemptUtcTicks, DateTime.UtcNow.Ticks);
+            _log("[SimConnect] Pipe opened — waiting for OnRecvOpen handshake...");
             return true;
         }
         catch (COMException)
@@ -220,6 +229,8 @@ public sealed class SimConnectFacilityClient : IDisposable
 
     private void PumpLoop()
     {
+        var waitHandles = new WaitHandle[] { _wakePumpEvent, _simConnectEvent };
+
         try
         {
             while (!_disposed)
@@ -229,20 +240,44 @@ public sealed class SimConnectFacilityClient : IDisposable
                     if (!TryConnectOnPumpThread())
                     {
                         CancelPendingRequests();
-                        WaitPumpSignal(2000);
+                        WaitPumpWakeSignal(ConnectRetryDelayMs);
                         continue;
                     }
                 }
 
-                // Execute all SimConnect calls strictly on the dedicated SimConnectPump thread
-                PendingFacilityRequest? nextRequest = null;
-                lock (_queueLock)
+                // Reset stale pipe if MSFS never answered Open within 10 seconds (e.g. during boot)
+                if (!_isConnected)
                 {
-                    if (_queuedRequest != null)
+                    var attemptElapsedMs =
+                        (DateTime.UtcNow.Ticks - Interlocked.Read(ref _connectAttemptUtcTicks))
+                        / TimeSpan.TicksPerMillisecond;
+                    if (attemptElapsedMs > 10000)
                     {
-                        nextRequest = _queuedRequest;
-                        _queuedRequest = null;
-                        _activeRequest = nextRequest;
+                        _log("[SimConnect] OnRecvOpen handshake timed out — retrying.");
+                        DisconnectOnPumpThread(notifyLost: false);
+                        WaitPumpWakeSignal(ConnectRetryDelayMs);
+                        continue;
+                    }
+                }
+
+                // Dispatch pending HTTP facility request strictly on SimConnectPump after Open + settle
+                PendingFacilityRequest? nextRequest = null;
+                if (_isConnected)
+                {
+                    var sinceOpenMs =
+                        (DateTime.UtcNow.Ticks - Interlocked.Read(ref _openTimestampUtcTicks))
+                        / TimeSpan.TicksPerMillisecond;
+                    if (sinceOpenMs >= PostOpenSettleMs)
+                    {
+                        lock (_queueLock)
+                        {
+                            if (_queuedRequest != null)
+                            {
+                                nextRequest = _queuedRequest;
+                                _queuedRequest = null;
+                                _activeRequest = nextRequest;
+                            }
+                        }
                     }
                 }
 
@@ -263,7 +298,7 @@ public sealed class SimConnectFacilityClient : IDisposable
                         _log($"[SimConnect] RequestFacilityData error ({nextRequest.Icao}): {ex.Message}");
                         nextRequest.Tcs.TrySetException(ex);
                         DisconnectOnPumpThread(notifyLost: true);
-                        WaitPumpSignal(2000);
+                        WaitPumpWakeSignal(ConnectRetryDelayMs);
                         continue;
                     }
                 }
@@ -276,11 +311,11 @@ public sealed class SimConnectFacilityClient : IDisposable
                 {
                     _log($"[SimConnect] ReceiveMessage error: {ex.Message}");
                     DisconnectOnPumpThread(notifyLost: true);
-                    WaitPumpSignal(2000);
+                    WaitPumpWakeSignal(ConnectRetryDelayMs);
                     continue;
                 }
 
-                WaitPumpSignal(20);
+                WaitAnySignal(waitHandles, IdleWaitTimeoutMs);
             }
         }
         finally
@@ -289,7 +324,7 @@ public sealed class SimConnectFacilityClient : IDisposable
         }
     }
 
-    private void WaitPumpSignal(int millisecondsTimeout)
+    private void WaitPumpWakeSignal(int millisecondsTimeout)
     {
         if (_disposed)
             return;
@@ -304,9 +339,35 @@ public sealed class SimConnectFacilityClient : IDisposable
         }
     }
 
+    private void WaitAnySignal(WaitHandle[] handles, int millisecondsTimeout)
+    {
+        if (_disposed)
+            return;
+
+        try
+        {
+            WaitHandle.WaitAny(handles, millisecondsTimeout);
+        }
+        catch (ObjectDisposedException)
+        {
+            // Ignore during shutdown
+        }
+    }
+
     private void OnRecvOpen(SimConnect sender, SIMCONNECT_RECV_OPEN data)
     {
-        _log($"[SimConnect] Open: {data.szApplicationName}");
+        try
+        {
+            RegisterDefinitions(sender);
+            Interlocked.Exchange(ref _openTimestampUtcTicks, DateTime.UtcNow.Ticks);
+            _isConnected = true;
+            _log($"[SimConnect] Open: {data.szApplicationName} (definitions registered)");
+        }
+        catch (Exception ex)
+        {
+            _log($"[SimConnect] Failed to register facility definitions on Open: {ex.Message}");
+            DisconnectOnPumpThread(notifyLost: false);
+        }
     }
 
     private void OnRecvQuit(SimConnect sender, SIMCONNECT_RECV data)
@@ -404,7 +465,7 @@ public sealed class SimConnectFacilityClient : IDisposable
 
     private void DisconnectOnPumpThread(bool notifyLost)
     {
-        var wasConnected = _isConnected;
+        var wasConnected = _isConnected || _simConnect != null;
         _isConnected = false;
         CancelPendingRequests();
 
@@ -437,6 +498,7 @@ public sealed class SimConnectFacilityClient : IDisposable
         }
 
         try { _wakePumpEvent.Dispose(); } catch { }
+        try { _simConnectEvent.Dispose(); } catch { }
         try { _requestLock.Dispose(); } catch { }
     }
 }

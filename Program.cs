@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -100,12 +99,6 @@ internal static class Program
 
 internal sealed class BridgeTrayContext : ApplicationContext
 {
-    private static readonly string[] MsfsProcessNames =
-    {
-        "FlightSimulator2024",
-        "FlightSimulator"
-    };
-
     private readonly SimConnectFacilityClient _simClient;
     private readonly HttpListener _listener;
     private readonly CancellationTokenSource _cts;
@@ -162,7 +155,7 @@ internal sealed class BridgeTrayContext : ApplicationContext
         };
 
         // Arm CTD watchdog immediately if MSFS is already running (e.g. launched via exe.xml)
-        _msfsObservedRunning = IsMsfsProcessRunning();
+        _msfsObservedRunning = MsfsProcessMonitor.IsMsfsProcessRunning();
 
         if (_autoExitOnSimQuit)
         {
@@ -174,7 +167,7 @@ internal sealed class BridgeTrayContext : ApplicationContext
 
             _simClient.SimConnectionLost += () =>
             {
-                if (!IsMsfsProcessRunning())
+                if (!MsfsProcessMonitor.IsMsfsProcessRunning())
                 {
                     Program.LogLine("[BB711 Bridge] SimConnect connection lost and MSFS exited (CTD) — shutting down bridge.");
                     BeginShutdownOnUiThread();
@@ -203,7 +196,7 @@ internal sealed class BridgeTrayContext : ApplicationContext
         if (_shuttingDown)
             return;
 
-        var msfsRunning = IsMsfsProcessRunning();
+        var msfsRunning = MsfsProcessMonitor.IsMsfsProcessRunning();
         var connected = _simClient.IsConnected;
 
         if (msfsRunning || connected)
@@ -238,51 +231,6 @@ internal sealed class BridgeTrayContext : ApplicationContext
             _notifyIcon.Text = TruncateTrayText($"BB711 SimConnect Bridge (Waiting :{_port})");
             _statusItem.Text = $"Status: Waiting for MSFS (:{_port})";
         }
-    }
-
-    private static bool IsMsfsProcessRunning()
-    {
-        foreach (var name in MsfsProcessNames)
-        {
-            Process[]? processes = null;
-            try
-            {
-                processes = Process.GetProcessesByName(name);
-                foreach (var proc in processes)
-                {
-                    try
-                    {
-                        if (!proc.HasExited)
-                            return true;
-                    }
-                    catch (Win32Exception)
-                    {
-                        // Elevated MSFS process still exists even if HasExited is access-denied
-                        return true;
-                    }
-                    catch
-                    {
-                        // Process exited between enumeration and HasExited check
-                    }
-                }
-            }
-            catch
-            {
-                // Ignore enumeration errors
-            }
-            finally
-            {
-                if (processes != null)
-                {
-                    foreach (var proc in processes)
-                    {
-                        try { proc.Dispose(); } catch { }
-                    }
-                }
-            }
-        }
-
-        return false;
     }
 
     private void OpenLogFile()
