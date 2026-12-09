@@ -68,7 +68,7 @@ GERMAN
 
 Diese kleine Windows-Hintergrundanwendung (`WinExe`, mit **System-Tray-Icon** im Infobereich neben der Uhr) liest direkt über **SimConnect (`RequestFacilityData`)** die Taxiway-Knoten (`TAXI_POINT`), Segmente (`TAXI_PATH`), Namen (`TAXI_NAME`) und Runways (`RUNWAY`) eines Airports aus dem laufenden MSFS 2024 (inklusive Addon-Szenerien), berechnet für jede Runway die Taxi-Exit-Distanzen ab Threshold und stellt sie unter `http://127.0.0.1:7117/api/airport?icao=EDDF` für die BB711 EFB App bereit.
 
-Startet sie manuell oder über die MSFS `exe.xml`, läuft sie ohne Konsolenfenster im Infobereich (Rechtsklick auf das Tray-Icon für Status, Log-Datei oder *Exit*), verhindert per **Single-Instance-Mutex** versehentliche Doppelstarts, schreibt Diagnosemeldungen in `BB711SimConnectBridge.log` neben der `.exe` und beendet sich automatisch, sobald der MSFS geschlossen wird.
+Startet sie manuell oder über die MSFS `exe.xml`, läuft sie ohne Konsolenfenster im Infobereich (Rechtsklick auf das Tray-Icon für Status, Log-Datei oder *Exit*), verhindert per **Single-Instance-Mutex** versehentliche Doppelstarts, schreibt Diagnosemeldungen in `BB711SimConnectBridge.log` neben der `.exe` und beendet sich automatisch, sobald der MSFS geschlossen wird oder unerwartet beendet/abstürzt (CTD).
 
 ## Voraussetzungen
 
@@ -79,7 +79,7 @@ Startet sie manuell oder über die MSFS `exe.xml`, läuft sie ohne Konsolenfenst
 ## Bauen & Publishen
 
 ```powershell
-cd BB711SimConnectBridge
+cd Tools\BB711SimConnectBridge
 dotnet publish -c Release -o .\dist
 ```
 
@@ -88,13 +88,15 @@ Im Zielordner (`dist`) liegen danach nur `BB711SimConnectBridge.exe`, `Microsoft
 Optionale Startparameter:
 
 - `--port 7117` — anderen HTTP-Port verwenden
-- `--no-auto-exit` — beim Beenden des MSFS weiterlaufen (NICHT MACHEN!!!)
+- `--no-auto-exit` — beim Beenden des MSFS weiterlaufen
 
 ## Test im Browser (während MSFS läuft)
 
 - Status: `http://127.0.0.1:7117/health`
+- Airport-Exits: `http://127.0.0.1:7117/api/airport?icao=EDDF`
 
 Wenn die Bridge nicht läuft, greift die BB711 EFB App automatisch auf die BB711-Datenbank bzw. `FacilityLoader` zurück.
+
 
 ## Verifizierung (SHA-256 Checksumme) - Beide Files sind im BB711 Discord zu finden
 Um die Integrität der heruntergeladenen Dateien zu überprüfen, kannst du deren SHA-256-Hash mit den offiziell im BB711 Discord veröffentlichten Prüfsummen und deren Dateien vergleichen.
