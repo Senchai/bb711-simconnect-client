@@ -2,16 +2,11 @@
 ENGLISH (German below)
 --------------------------------------------------
 
-
 # BB711 SimConnect Bridge
 
-This small Windows background application (`WinExe`, without a console window) reads the taxiway nodes (`TAXI_POINT`), segments (`TAXI_PATH`), names (`TAXI_NAME`), and runways (`RUNWAY`) of an airport directly from the running MSFS 2024 via **SimConnect (`RequestFacilityData`)**, including addon scenery.
+This small Windows background application (`WinExe`, with a **system tray icon** in the notification area next to the clock) uses **SimConnect (`RequestFacilityData`)** to directly retrieve an airport's taxiway nodes (`TAXI_POINT`), segments (`TAXI_PATH`), names (`TAXI_NAME`), and runways (`RUNWAY`) from the currently running MSFS 2024 installation (including addon scenery). It calculates taxiway exit distances from the threshold for each runway and makes the data available to the BB711 EFB App via `http://127.0.0.1:7117/api/airport?icao=EDDF`.
 
-It calculates the taxi-exit distances from the threshold for each runway and makes them available to the BB711 EFB App at:
-
-`http://127.0.0.1:7117/api/airport?icao=EDDF`
-
-When launched through the MSFS `exe.xml`, it runs completely invisibly (besides the taskbar icon) in the background, writes diagnostic messages to `BB711SimConnectBridge.log` alongside the `.exe`, and automatically shuts down when MSFS is closed.
+Whether launched manually or through the MSFS `exe.xml`, the application runs in the system tray without opening a console window (right-click the tray icon to access the status, log file, or *Exit* options). It uses a **single-instance mutex** to prevent accidental duplicate instances, writes diagnostic messages to `BB711SimConnectBridge.log` alongside the `.exe`, and automatically shuts down when MSFS is closed or terminates unexpectedly (CTD).
 
 ## Requirements
 
@@ -19,36 +14,39 @@ When launched through the MSFS `exe.xml`, it runs completely invisibly (besides 
 - [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
 - MSFS 2024 SDK installed (default path: `C:\MSFS 2024 SDK`; alternatively, set the `MSFS_SDK` environment variable)
 
-## Building & Running
+## Building & Publishing
 
 ```powershell
 cd BB711SimConnectBridge
-dotnet publish -c Release -o .\dist 
+dotnet publish -c Release -o .\dist
 ```
 
+The output directory (`dist`) will contain only `BB711SimConnectBridge.exe`, `Microsoft.FlightSimulator.SimConnect.dll`, and `SimConnect.dll` (a self-contained deployment that does not require a separate .NET 8 installation and contains no additional language folders).
 
-Optional parameters:
+Optional command-line arguments:
 
 - `--port 7117` — use a different HTTP port
-- `--no-auto-exit` — keep running after MSFS has been closed (DONT DO IT I YOU DONT KNOW WHAT THIS MEANS)
+- `--no-auto-exit` — keep running after MSFS shuts down
 
 ## Browser Testing (while MSFS is running)
 
 - Status: `http://127.0.0.1:7117/health`
+- Airport exits: `http://127.0.0.1:7117/api/airport?icao=EDDF`
 
-If the bridge is not running, the BB711 EFB App automatically falls back to the BB711 database or the `FacilityLoader`.
+If the bridge is not running, the BB711 EFB App automatically falls back to the BB711 database or `FacilityLoader`.
 
-## Verification (SHA-256 Checksum) - Both files available in BB711 Discord
 
-To verify the integrity of the downloaded files, compare their SHA-256 hashes with the official checksums published in the BB711 Discord and the files.
+## Verification (SHA-256 Checksums) – Both files are available on the BB711 Discord
 
-- **File:** `BB711SimConnectBridge.zip`
-- **SHA-256:** `2e2306f657135986d31672d61d26ce5d16a6f07bb321e47ab75bd1837ddae644`
+To verify the integrity of the downloaded files, you can compare their SHA-256 hashes against the checksums officially published on the BB711 Discord.
+
+* **File:** `BB711SimConnectBridge.zip`
+* **SHA-256:** `B2251722DB21402BA533274866E23FF1904E285FE1E55AD3F1A8B312208B2591`
 
 - **File:** `bb711-efb-app.zip`
-- **SHA-256:** `40608E573CBCF40D100A938912340B3A2DC433418CD66B3A1EAE6B965D562189`
+- **SHA-256:** `68DE42070AFB518489F7CE8995ED53354A80E3994C1ACFB441892F9191C1348C`
 
-Verification in Windows PowerShell:
+To verify the files using Windows PowerShell:
 
 ```powershell
 Get-FileHash .\BB711SimConnectBridge.zip -Algorithm SHA256
@@ -79,7 +77,7 @@ Startet sie manuell oder über die MSFS `exe.xml`, läuft sie ohne Konsolenfenst
 ## Bauen & Publishen
 
 ```powershell
-cd Tools\BB711SimConnectBridge
+cd BB711SimConnectBridge
 dotnet publish -c Release -o .\dist
 ```
 
@@ -102,10 +100,10 @@ Wenn die Bridge nicht läuft, greift die BB711 EFB App automatisch auf die BB711
 Um die Integrität der heruntergeladenen Dateien zu überprüfen, kannst du deren SHA-256-Hash mit den offiziell im BB711 Discord veröffentlichten Prüfsummen und deren Dateien vergleichen.
 
 * **Datei:** `BB711SimConnectBridge.zip`
-* **SHA-256:** `2e2306f657135986d31672d61d26ce5d16a6f07bb321e47ab75bd1837ddae644`
+* **SHA-256:** `B2251722DB21402BA533274866E23FF1904E285FE1E55AD3F1A8B312208B2591`
 
-- **File:** `bb711-efb-app.zip`
-- **SHA-256:** `40608E573CBCF40D100A938912340B3A2DC433418CD66B3A1EAE6B965D562189`
+- **Datei:** `bb711-efb-app.zip`
+- **SHA-256:** `68DE42070AFB518489F7CE8995ED53354A80E3994C1ACFB441892F9191C1348C`
 
 Überprüfung in der Windows PowerShell:
 
