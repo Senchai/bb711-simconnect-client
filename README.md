@@ -41,10 +41,10 @@ If the bridge is not running, the BB711 EFB App automatically falls back to the 
 To verify the integrity of the downloaded files, you can compare their SHA-256 hashes against the checksums officially published on the BB711 Discord.
 
 * **File:** `BB711SimConnectBridge.zip`
-* **SHA-256:** `B2251722DB21402BA533274866E23FF1904E285FE1E55AD3F1A8B312208B2591`
+* **SHA-256:** `9F44C89B2508A02AC7B2929A892F3A7B071ECD439812962528F1F8F91D3295BF`
 
 - **File:** `bb711-efb-app.zip`
-- **SHA-256:** `68DE42070AFB518489F7CE8995ED53354A80E3994C1ACFB441892F9191C1348C`
+- **SHA-256:** `3F0C42D51B0F254FEFEDDD521BF48C1C367AD80620CCA8D1F978BD9F3E439218`
 
 To verify the files using Windows PowerShell:
 
@@ -99,11 +99,11 @@ Wenn die Bridge nicht läuft, greift die BB711 EFB App automatisch auf die BB711
 ## Verifizierung (SHA-256 Checksumme) - Beide Files sind im BB711 Discord zu finden
 Um die Integrität der heruntergeladenen Dateien zu überprüfen, kannst du deren SHA-256-Hash mit den offiziell im BB711 Discord veröffentlichten Prüfsummen und deren Dateien vergleichen.
 
-* **Datei:** `BB711SimConnectBridge.zip`
-* **SHA-256:** `B2251722DB21402BA533274866E23FF1904E285FE1E55AD3F1A8B312208B2591`
+* **File:** `BB711SimConnectBridge.zip`
+* **SHA-256:** `9F44C89B2508A02AC7B2929A892F3A7B071ECD439812962528F1F8F91D3295BF`
 
-- **Datei:** `bb711-efb-app.zip`
-- **SHA-256:** `68DE42070AFB518489F7CE8995ED53354A80E3994C1ACFB441892F9191C1348C`
+- **File:** `bb711-efb-app.zip`
+- **SHA-256:** `3F0C42D51B0F254FEFEDDD521BF48C1C367AD80620CCA8D1F978BD9F3E439218`
 
 Überprüfung in der Windows PowerShell:
 
